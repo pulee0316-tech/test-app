@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>나의 스마트 스티커 메모</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;700&display=swap');
+
+        :root {
+            --bg-color: #f0f2f5;
+            --column-bg: rgba(255, 255, 255, 0.5);
+        }
+
+        body {
+            background-color: var(--bg-color);
+            font-family: 'Noto Sans KR', sans-serif;
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* 스티커 기본 스타일 */
+        .sticky-note {
+            box-shadow: 3px 3px 10px rgba(0,0,0,0.1);
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            min-height: 160px;
+            position: relative;
+            font-family: 'Nanum Pen Script', cursive;
+            font-size: 1.5rem;
+            border-bottom-right-radius: 35px 5px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .sticky-note:hover {
+            transform: translateY(-5px) rotate(-0.5deg);
+            box-shadow: 0 14px 28px rgba(0,0,0,0.15), 0 10px 10px rgba(0,0,0,0.12);
+            z-index: 10;
+        }
+
+        /* 영역별 고정 색상 */
+        .color-blue   { background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%); border-left: 6px solid #2196f3; }
+        .color-yellow { background: linear-gradient(135deg, #fffde7 0%, #fff9c4 100%); border-left: 6px solid #fbc02d; }
+        .color-green  { background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%); border-left: 6px solid #4caf50; }
+
+        /* 완료된 항목 스타일 */
+        .checked-text {
+            text-decoration: line-through;
+            color: rgba(0, 0, 0, 0.35);
+        }
+
+        .custom-checkbox {
+            width: 22px;
+            height: 22px;
+            border: 2px solid rgba(0, 0, 0, 0.2);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.6);
+            flex-shrink: 0;
+            border-radius: 4px;
+            margin-top: 4px;
+        }
+
+        .custom-checkbox.active::after {
+            content: '✓';
+            color: #d32f2f;
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+
+        /* 모달 스타일 */
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.5);
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(5px);
+        }
+
+        .action-btn {
+            background-color: rgba(255, 255, 255, 0.7);
+            padding: 6px;
+            border-radius: 50%;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .action-btn:hover {
+            background-color: white;
+            transform: scale(1.1);
+        }
+
+        .pin-active {
+            color: #ef4444 !important;
+            transform: rotate(-45deg);
+        }
+
+        /* 애니메이션 */
+        .note-enter {
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 스크롤바 */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #ccc; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #aaa; }
+    </style>
+</head>
+<body class="p-6 md:p-10">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- 메인 헤더 -->
+        <header class="mb-10 flex flex-col lg:flex-row justify-between items-center gap-6">
+            <div>
+                <h1 class="text-4xl font-black text-gray-800 tracking-tight flex items-center">
+                    <i class="fas fa-thumbtack text-red-500 mr-4 transform -rotate-12"></i>
+                    학급 & 업무 스마트 메모장
+                </h1>
+                <p class="text-gray-500 mt-2 font-medium">노트북에서 바로 사용하는 나만의 효율적인 메모 관리 도구</p>
+            </div>
+            
+            <div class="flex items-center gap-4 bg-white p-3 rounded-2xl shadow-sm border border-gray-100">
+                <div class="flex items-center gap-2 px-3 border-r border-gray-200">
+                    <span class="text-xs font-bold text-gray-400 uppercase">정렬</span>
+                    <select id="sort-select" onchange="renderNotes()" class="bg-transparent text-sm font-bold outline-none cursor-pointer text-gray-700">
+                        <option value="manual">사용자 지정 순서</option>
+                        <option value="latest">최신 등록순</option>
+                        <option value="alphabet">내용 가나다순</option>
+                    </select>
+                </div>
+                <button onclick="openModal()" class="bg-yellow-400 hover:bg-yellow-500 text-gray-800 font-extrabold py-3 px-8 rounded-xl shadow-md transition-all active:scale-95 flex items-center">
+                    <i class="fas fa-plus-circle mr-2"></i> 새 메모 추가
+                </button>
+            </div>
+        </header>
+
+        <!-- 섹션 레이아웃 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <!-- 학급용 영역 (Blue) -->
+            <div class="flex flex-col gap-6">
+                <div class="flex items-center justify-between px-2">
+                    <h2 class="text-xl font-bold text-blue-700 flex items-center">
+                        <span class="w-2 h-6 bg-blue-500 rounded-full mr-3"></span> 학급용
+                    </h2>
+                    <span id="count-class" class="bg-blue-100 text-blue-600 text-xs font-black px-2 py-1 rounded-md">0</span>
+                </div>
+                <div id="section-class" class="space-y-6 min-h-[400px]"></div>
+            </div>
+
+            <!-- 업무용 영역 (Yellow) -->
+            <div class="flex flex-col gap-6">
+                <div class="flex items-center justify-between px-2">
+                    <h2 class="text-xl font-bold text-yellow-700 flex items-center">
+                        <span class="w-2 h-6 bg-yellow-500 rounded-full mr-3"></span> 업무용
+                    </h2>
+                    <span id="count-work" class="bg-yellow-100 text-yellow-600 text-xs font-black px-2 py-1 rounded-md">0</span>
+                </div>
+                <div id="section-work" class="space-y-6 min-h-[400px]"></div>
+            </div>
+
+            <!-- 교과용 영역 (Green) -->
+            <div class="flex flex-col gap-6">
+                <div class="flex items-center justify-between px-2">
+                    <h2 class="text-xl font-bold text-emerald-700 flex items-center">
+                        <span class="w-2 h-6 bg-emerald-500 rounded-full mr-3"></span> 교과용
+                    </h2>
+                    <span id="count-subject" class="bg-emerald-100 text-emerald-600 text-xs font-black px-2 py-1 rounded-md">0</span>
+                </div>
+                <div id="section-subject" class="space-y-6 min-h-[400px]"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 작성/수정 모달 -->
+    <div id="note-modal" class="modal-overlay">
+        <div class="bg-white rounded-3xl p-8 w-full max-w-md shadow-2xl mx-4 transition-all transform duration-300">
+            <h2 id="modal-title" class="text-2xl font-black mb-8 text-gray-800">메모 작성</h2>
+            
+            <div class="space-y-6">
+                <div>
+                    <label class="block text-sm font-bold text-gray-500 mb-3 ml-1">저장 영역 선택</label>
+                    <div class="grid grid-cols-3 gap-3">
+                        <button onclick="setModalCategory('class')" id="cat-btn-class" class="cat-btn p-3 rounded-2xl border-2 border-gray-100 text-sm font-bold flex flex-col items-center gap-2">
+                            <span class="w-4 h-4 rounded-full bg-blue-400"></span>
+                            학급용
+                        </button>
+                        <button onclick="setModalCategory('work')" id="cat-btn-work" class="cat-btn p-3 rounded-2xl border-2 border-gray-100 text-sm font-bold flex flex-col items-center gap-2">
+                            <span class="w-4 h-4 rounded-full bg-yellow-400"></span>
+                            업무용
+                        </button>
+                        <button onclick="setModalCategory('subject')" id="cat-btn-subject" class="cat-btn p-3 rounded-2xl border-2 border-gray-100 text-sm font-bold flex flex-col items-center gap-2">
+                            <span class="w-4 h-4 rounded-full bg-emerald-400"></span>
+                            교과용
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold text-gray-500 mb-2 ml-1">내용</label>
+                    <textarea id="note-input" class="w-full h-48 p-5 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-yellow-400 outline-none resize-none text-lg leading-relaxed text-gray-700" placeholder="여기에 할 일이나 아이디어를 적어보세요..."></textarea>
+                </div>
+            </div>
+            
+            <div class="flex justify-end gap-3 mt-10">
+                <button onclick="closeModal()" class="px-6 py-3 text-gray-400 font-bold hover:text-gray-600 transition">취소</button>
+                <button onclick="saveNote()" class="px-10 py-3 bg-gray-900 text-white font-bold rounded-2xl shadow-lg hover:bg-black transition active:scale-95">메모 저장</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 상태 관리
+        let notes = [];
+        let editingId = null;
+        let selectedCategory = 'class';
+
+        // 설정값
+        const categoryConfig = {
+            class: { color: 'blue', label: '학급용' },
+            work: { color: 'yellow', label: '업무용' },
+            subject: { color: 'green', label: '교과용' }
+        };
+
+        // 초기화
+        function init() {
+            // 샘플 데이터
+            const now = Date.now();
+            notes = [
+                { id: now, content: "학생 기초 조사표 취합 확인", category: "class", checked: false, pinned: true, order: 0, createdAt: new Date() },
+                { id: now+1, content: "다음 주 주간학습안내 업로드", category: "work", checked: true, pinned: false, order: 1, createdAt: new Date() },
+                { id: now+2, content: "과학 3단원 실험 준비물 체크", category: "subject", checked: false, pinned: false, order: 2, createdAt: new Date() }
+            ];
+            renderNotes();
+        }
+
+        // 모달 제어
+        function openModal() {
+            editingId = null;
+            document.getElementById('modal-title').innerText = "새 메모 추가";
+            document.getElementById('note-input').value = "";
+            setModalCategory('class');
+            document.getElementById('note-modal').style.display = "flex";
+            document.getElementById('note-input').focus();
+        }
+
+        function editNote(id) {
+            const note = notes.find(n => n.id === id);
+            if (!note) return;
+            
+            editingId = id;
+            document.getElementById('modal-title').innerText = "메모 수정";
+            document.getElementById('note-input').value = note.content;
+            setModalCategory(note.category);
+            document.getElementById('note-modal').style.display = "flex";
+            document.getElementById('note-input').focus();
+        }
+
+        function closeModal() {
+            document.getElementById('note-modal').style.display = "none";
+        }
+
+        function setModalCategory(cat) {
+            selectedCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                btn.classList.remove('bg-gray-900', 'text-white', 'border-gray-900');
+                btn.classList.add('border-gray-100', 'text-gray-500');
+            });
+            const activeBtn = document.getElementById(`cat-btn-${cat}`);
+            activeBtn.classList.remove('border-gray-100', 'text-gray-500');
+            activeBtn.classList.add('bg-gray-900', 'text-white', 'border-gray-900');
+        }
+
+        // 데이터 조작
+        function saveNote() {
+            const content = document.getElementById('note-input').value.trim();
+            if (!content) return;
+
+            if (editingId !== null) {
+                notes = notes.map(n => n.id === editingId ? 
+                    { ...n, content, category: selectedCategory } : n);
+            } else {
+                notes.push({
+                    id: Date.now(),
+                    content: content,
+                    category: selectedCategory,
+                    checked: false,
+                    pinned: false,
+                    order: notes.length > 0 ? Math.max(...notes.map(n => n.order)) + 1 : 0,
+                    createdAt: new Date()
+                });
+            }
+
+            closeModal();
+            renderNotes();
+        }
+
+        function deleteNote(id) {
+            notes = notes.filter(n => n.id !== id);
+            renderNotes();
+        }
+
+        function toggleCheck(id) {
+            notes = notes.map(n => n.id === id ? { ...n, checked: !n.checked } : n);
+            renderNotes();
+        }
+
+        function togglePin(id) {
+            notes = notes.map(n => n.id === id ? { ...n, pinned: !n.pinned } : n);
+            renderNotes();
+        }
+
+        // 위치 이동 기능
+        function moveNote(id, direction) {
+            const note = notes.find(n => n.id === id);
+            if (!note) return;
+
+            // 같은 카테고리와 핀 상태의 메모들만 추출하여 현재 order 순으로 정렬
+            let siblings = notes
+                .filter(n => n.category === note.category && n.pinned === note.pinned)
+                .sort((a, b) => a.order - b.order);
+
+            const currentIndex = siblings.findIndex(n => n.id === id);
+            const targetIndex = currentIndex + direction;
+
+            if (targetIndex >= 0 && targetIndex < siblings.length) {
+                const targetNote = siblings[targetIndex];
+                // order 값 서로 교체
+                const tempOrder = note.order;
+                note.order = targetNote.order;
+                targetNote.order = tempOrder;
+
+                document.getElementById('sort-select').value = 'manual';
+                renderNotes();
+            }
+        }
+
+        // 화면 그리기
+        function renderNotes() {
+            const sections = {
+                class: document.getElementById('section-class'),
+                work: document.getElementById('section-work'),
+                subject: document.getElementById('section-subject')
+            };
+
+            const counts = { class: 0, work: 0, subject: 0 };
+            const sortBy = document.getElementById('sort-select').value;
+            
+            Object.values(sections).forEach(el => el.innerHTML = "");
+
+            // 정렬 로직
+            let sortedNotes = [...notes];
+            sortedNotes.sort((a, b) => {
+                // 1순위: 핀 고정
+                if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+                
+                // 2순위: 선택한 정렬 방식
+                if (sortBy === 'manual') return a.order - b.order;
+                if (sortBy === 'latest') return b.id - a.id;
+                if (sortBy === 'alphabet') return a.content.localeCompare(b.content);
+                return 0;
+            });
+
+            sortedNotes.forEach(note => {
+                const container = sections[note.category];
+                if (!container) return;
+
+                counts[note.category]++;
+                const colorClass = `color-${categoryConfig[note.category].color}`;
+                
+                const noteEl = document.createElement('div');
+                noteEl.className = `sticky-note ${colorClass} p-6 group note-enter`;
+                noteEl.innerHTML = `
+                    <!-- 상단 제어 바 -->
+                    <div class="absolute top-3 right-3 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all duration-200 transform translate-y-[-5px] group-hover:translate-y-0">
+                        <div class="flex flex-col gap-1 mr-1">
+                            <button onclick="moveNote(${note.id}, -1)" class="action-btn text-gray-500" title="위로">
+                                <i class="fas fa-chevron-up text-[10px]"></i>
+                            </button>
+                            <button onclick="moveNote(${note.id}, 1)" class="action-btn text-gray-500" title="아래로">
+                                <i class="fas fa-chevron-down text-[10px]"></i>
+                            </button>
+                        </div>
+                        <button onclick="togglePin(${note.id})" class="action-btn ${note.pinned ? 'pin-active' : 'text-gray-400'}" title="핀 고정">
+                            <i class="fas fa-thumbtack text-xs"></i>
+                        </button>
+                        <button onclick="editNote(${note.id})" class="action-btn text-blue-500" title="수정">
+                            <i class="fas fa-pen text-xs"></i>
+                        </button>
+                        <button onclick="deleteNote(${note.id})" class="action-btn text-red-500" title="삭제">
+                            <i class="fas fa-trash-alt text-xs"></i>
+                        </button>
+                    </div>
+                    
+                    ${note.pinned ? '<div class="absolute top-2 left-1/2 -translate-x-1/2 text-red-500/10 text-xl"><i class="fas fa-thumbtack"></i></div>' : ''}
+
+                    <!-- 본문 -->
+                    <div class="flex items-start gap-4 h-full pt-4">
+                        <div onclick="toggleCheck(${note.id})" class="custom-checkbox ${note.checked ? 'active' : ''}"></div>
+                        <div class="flex-1 break-words cursor-pointer ${note.checked ? 'checked-text' : ''}" onclick="toggleCheck(${note.id})">
+                            ${escapeHtml(note.content)}
+                        </div>
+                    </div>
+                    
+                    <!-- 하단 날짜 -->
+                    <div class="mt-6 text-[0.7rem] text-black/30 font-sans font-bold flex justify-between items-center italic">
+                        <span><i class="far fa-clock mr-1"></i>${new Date(note.createdAt).toLocaleDateString()}</span>
+                    </div>
+                `;
+                container.appendChild(noteEl);
+            });
+
+            // 카운트 업데이트 및 빈 섹션 처리
+            Object.keys(sections).forEach(key => {
+                document.getElementById(`count-${key}`).innerText = counts[key];
+                if (counts[key] === 0) {
+                    sections[key].innerHTML = `
+                        <div class="flex flex-col items-center justify-center py-20 text-gray-300">
+                            <i class="fas fa-sticky-note text-4xl mb-3 opacity-10"></i>
+                            <p class="text-sm font-medium italic">등록된 메모가 없습니다.</p>
+                        </div>`;
+                }
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 단축키 및 기타 이벤트
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeModal();
+        });
+
+        // 시작
+        init();
+    </script>
+</body>
+</html>
